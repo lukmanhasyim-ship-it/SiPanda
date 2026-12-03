@@ -124,19 +124,24 @@ export default function App() {
       <div>
         {/* Error Alert */}
         {error && (
-          <div className="max-w-2xl mx-auto mb-6 p-4 bg-danger-light border border-danger/30 rounded-xl flex items-start gap-3">
-            <svg className="w-5 h-5 text-danger shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
+          <div
+            role="alert"
+            className="mx-auto mb-6 flex max-w-2xl items-start gap-3 rounded-xl border border-danger/30 bg-danger-light p-3 sm:p-4"
+          >
+            <svg className="mt-0.5 h-5 w-5 shrink-0 text-danger" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
               <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
             </svg>
-            <div>
+            <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-danger">Gagal Memproses</p>
-              <p className="text-xs text-danger/80 mt-0.5">{error}</p>
+              <p className="mt-0.5 break-words text-xs text-danger/80">{error}</p>
             </div>
             <button
+              type="button"
               onClick={() => setError(null)}
-              className="ml-auto p-1 rounded hover:bg-danger/10 transition-colors"
+              aria-label="Tutup pesan kesalahan"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-danger transition-colors hover:bg-danger/10"
             >
-              <svg className="w-4 h-4 text-danger" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>

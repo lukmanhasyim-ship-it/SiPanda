@@ -1,5 +1,6 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useId } from 'react'
 import * as XLSX from 'xlsx'
+import Modal from './Modal'
 
 const COLUMN_MAP = {
   siswa: [
@@ -17,7 +18,24 @@ const COLUMN_MAP = {
     { key: 'skor_1', label: 'Skor 1', aliases: ['Skor_1', 'Skor 1', 'skor_1'] },
     { key: 'no_soal', label: 'No. Soal', aliases: ['No_Soal', 'No. Soal', 'No Soal', 'Nomor_Soal', 'Nomor Soal', 'No', 'Nomor'] },
     { key: 'kunci_jawaban', label: 'Kunci Jawaban', aliases: ['Kunci_Jawaban', 'Kunci Jawaban', 'Kunci', 'Jawaban_Benar'] },
+    { key: 'tipe_soal', label: 'Tipe Soal', aliases: ['Tipe_Soal', 'Tipe Soal', 'Tipe', 'Jenis_Soal', 'Jenis Soal'] },
+    { key: 'soal', label: 'Soal', aliases: ['Soal', 'soal', 'Pertanyaan', 'pertanyaan', 'Teks_Soal', 'Teks Soal'] },
   ],
+}
+
+function normalizeTipe(value) {
+  const raw = String(value || '').trim().toLowerCase()
+  if (['uraian', 'esai', 'essay', 'isian'].includes(raw)) return 'Uraian'
+  if (['pg', 'pilihan ganda', 'pilihan_ganda', 'multiple choice'].includes(raw)) return 'PG'
+  return ''
+}
+
+function isValidSoalRow(row) {
+  if (!row.kelas || !row.mapel || !/^\d+$/.test(row.no_soal)) return false
+  const tipe = normalizeTipe(row.tipe_soal)
+  if (tipe === 'Uraian') return Boolean(row.soal)
+  if (tipe === 'PG') return /^[ABCDE]$/i.test(row.kunci_jawaban)
+  return /^[ABCDE]$/i.test(row.kunci_jawaban) || Boolean(row.soal)
 }
 
 function parseFile(file) {
@@ -58,8 +76,8 @@ function mapColumns(raw, type) {
     if (type === 'siswa') return row.nis && row.nama && row.kelas
     if (type === 'rubrik') {
       const rubricRow = row.kelas && row.mapel && row.aspek
-      const answerKey = row.kelas && row.mapel && /^\d+$/.test(row.no_soal) && /^[ABCDE]$/i.test(row.kunci_jawaban)
-      return rubricRow || answerKey
+      const soalRow = isValidSoalRow(row)
+      return rubricRow || soalRow
     }
     return false
   })
@@ -71,10 +89,9 @@ export default function ImportModal({ open, type, onImport, onClose }) {
   const [error, setError] = useState('')
   const [fileName, setFileName] = useState('')
   const fileRef = useRef(null)
+  const inputId = useId()
 
-  if (!open) return null
-
-  const label = type === 'siswa' ? 'Siswa' : 'Rubrik & Kunci Jawaban'
+  const label = type === 'siswa' ? 'Siswa' : 'Rubrik, Kunci & Soal'
   const columns = COLUMN_MAP[type]
 
   const handleFile = async (e) => {
@@ -127,8 +144,9 @@ export default function ImportModal({ open, type, onImport, onClose }) {
     if (type === 'siswa') {
       headerRow.push(['2024001', 'Contoh Nama', 'X-A'])
     } else {
-      headerRow.push(['X-A', 'Matematika', 'Ketelitian', 'Sangat teliti', 'Teliti', 'Cukup', 'Kurang', '', ''])
-      headerRow.push(['X-A', 'Matematika', '', '', '', '', '', '1', 'A'])
+      headerRow.push(['X-A', 'Matematika', 'Ketelitian', 'Sangat teliti', 'Teliti', 'Cukup', 'Kurang', '', '', '', ''])
+      headerRow.push(['X-A', 'Matematika', '', '', '', '', '', '1', 'A', 'PG', 'Berapa hasil 12 x 8?'])
+      headerRow.push(['X-A', 'Matematika', '', '', '', '', '', '2', '', 'Uraian', 'Jelaskan langkah menyelesaikan persamaan linear.'])
     }
     const ws = XLSX.utils.aoa_to_sheet(headerRow)
     XLSX.utils.book_append_sheet(wb, ws, 'Data')
@@ -136,110 +154,107 @@ export default function ImportModal({ open, type, onImport, onClose }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 px-4 pb-8">
-      <div className="fixed inset-0 bg-black/40 backdrop-blur-sm" onClick={handleClose} />
-      <div className="relative bg-surface rounded-2xl shadow-xl w-full max-w-2xl z-10 max-h-[80vh] flex flex-col">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-border shrink-0">
-          <h2 className="text-base font-semibold text-text">Import Data {label}</h2>
-          <button onClick={handleClose} className="p-1.5 rounded-lg hover:bg-gray-100 text-text-muted hover:text-text transition-colors">
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-
-        <div className="px-6 py-5 space-y-4 overflow-y-auto flex-1">
-          <div className="border-2 border-dashed border-border rounded-xl p-6 text-center hover:border-primary transition-colors">
-            <input
-              ref={fileRef}
-              type="file"
-              accept=".csv,.xlsx,.xls"
-              onChange={handleFile}
-              className="hidden"
-              id="file-upload"
-            />
-            <label htmlFor="file-upload" className="cursor-pointer">
-              <svg className="w-10 h-10 mx-auto text-text-muted mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-              </svg>
-              <p className="text-sm font-medium text-text mb-1">
-                {fileName || 'Klik untuk upload file'}
-              </p>
-              <p className="text-xs text-text-muted">Format: CSV atau Excel (.xlsx, .xls)</p>
-            </label>
-          </div>
-
-          <div className="flex items-center justify-between">
-            <button onClick={downloadTemplate} className="text-xs text-primary hover:text-primary-dark underline">
-              Download template {label}
-            </button>
-          </div>
-
-          {error && (
-            <div className="bg-danger/10 text-danger text-sm px-4 py-3 rounded-lg border border-danger/20">
-              {error}
-            </div>
-          )}
-
-          {loading && (
-            <div className="flex items-center justify-center py-6">
-              <div className="w-8 h-8 rounded-full border-4 border-primary-light animate-spin border-t-primary shadow-sm" />
-              <span className="ml-3 text-sm text-text-muted">Memproses data...</span>
-            </div>
-          )}
-
-          {mapped.length > 0 && !loading && (
-            <div>
-              <p className="text-sm font-medium text-text mb-2">
-                {mapped.length} baris rubrik dan/atau kunci siap diimport:
-              </p>
-              <div className="border border-border rounded-xl overflow-auto max-h-60">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="bg-gray-50 border-b border-border">
-                      {columns.map((col) => (
-                        <th key={col.key} className="text-left px-3 py-2 font-medium text-text-muted uppercase tracking-wider">
-                          {col.label}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {mapped.slice(0, 50).map((row, i) => (
-                      <tr key={i} className="hover:bg-gray-50">
-                        {columns.map((col) => (
-                          <td key={col.key} className="px-3 py-2 text-text">{row[col.key]}</td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {mapped.length > 50 && (
-                  <div className="px-3 py-2 text-xs text-text-muted border-t border-border bg-gray-50/50 text-center">
-                    ...dan {mapped.length - 50} data lainnya
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-border shrink-0">
+    <Modal
+      open={open}
+      onClose={handleClose}
+      title={`Import Data ${label}`}
+      footer={(
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button
+            type="button"
             onClick={handleClose}
-            className="px-4 py-2.5 rounded-xl text-sm font-medium text-text-muted hover:text-text hover:bg-gray-100 transition-colors"
+            className="min-h-11 w-full rounded-xl px-4 py-2.5 text-sm font-medium text-text-muted transition-colors hover:bg-gray-100 hover:text-text sm:w-auto"
           >
             Batal
           </button>
           <button
+            type="button"
             onClick={handleImport}
             disabled={mapped.length === 0 || loading}
-            className="px-6 py-2.5 rounded-xl bg-primary text-white text-sm font-semibold hover:bg-primary-dark disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-sm"
+            className="min-h-11 w-full rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
           >
             {loading ? 'Mengimport...' : `Import ${mapped.length} Baris`}
           </button>
         </div>
+      )}
+    >
+      <div className="space-y-4">
+        <div className="rounded-xl border-2 border-dashed border-border p-5 text-center transition-colors hover:border-primary">
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".csv,.xlsx,.xls"
+            onChange={handleFile}
+            className="hidden"
+            id={inputId}
+          />
+          <label htmlFor={inputId} className="block cursor-pointer">
+            <svg className="mx-auto mb-3 h-10 w-10 text-text-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+            </svg>
+            <p className="mb-1 break-all text-sm font-medium text-text">
+              {fileName || 'Klik untuk upload file'}
+            </p>
+            <p className="text-xs text-text-muted">Format: CSV atau Excel (.xlsx, .xls)</p>
+          </label>
+        </div>
+
+        <div>
+          <button onClick={downloadTemplate} className="inline-flex min-h-11 items-center text-xs font-medium text-primary underline-offset-2 hover:text-primary-dark hover:underline">
+            Download template {label}
+          </button>
+        </div>
+
+        {error && (
+          <div className="rounded-lg border border-danger/20 bg-danger/10 px-4 py-3 text-sm text-danger">
+            {error}
+          </div>
+        )}
+
+        {loading && (
+          <div className="flex items-center justify-center py-6">
+            <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary-light border-t-primary shadow-sm" />
+            <span className="ml-3 text-sm text-text-muted">Memproses data...</span>
+          </div>
+        )}
+
+        {mapped.length > 0 && !loading && (
+          <div>
+            <p className="mb-2 text-sm font-medium text-text">
+              {mapped.length} baris rubrik dan/atau soal siap diimport:
+            </p>
+            <div className="max-h-72 overflow-auto rounded-xl border border-border">
+              <table className="w-full min-w-[44rem] text-xs">
+                <thead>
+                  <tr className="border-b border-border bg-gray-50">
+                    {columns.map((col) => (
+                      <th key={col.key} className="whitespace-nowrap px-3 py-2 text-left font-medium uppercase tracking-wider text-text-muted">
+                        {col.label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {mapped.slice(0, 50).map((row, i) => (
+                    <tr key={i} className="hover:bg-gray-50">
+                      {columns.map((col) => (
+                        <td key={col.key} className="max-w-48 truncate px-3 py-2 text-text" title={row[col.key]}>
+                          {row[col.key]}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {mapped.length > 50 && (
+                <div className="border-t border-border bg-gray-50/50 px-3 py-2 text-center text-xs text-text-muted">
+                  ...dan {mapped.length - 50} data lainnya
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
-    </div>
+    </Modal>
   )
 }

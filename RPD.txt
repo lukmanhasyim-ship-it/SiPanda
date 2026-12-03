@@ -32,17 +32,19 @@ Database/CMS: Google Sheets (sebagai repositori data terstruktur dan CMS Rubrik)
 1. Input: Guru mengunggah foto lembar jawaban.
 2. Ekstraksi: Gambar dikirim ke API OCR untuk mengubah visual menjadi teks.
 3. Analisis AI: Teks hasil OCR dikirim bersama dengan Rubrik Penilaian (diambil dari Sheet
-Database_Rubrik) ke Gemini API.
-4. Evaluasi: AI melakukan penilaian berdasarkan deskriptor rubrik.
-5. Penyimpanan: Hasil (skor & feedback) dikirim secara otomatis ke Sheet Hasil_Penilaian.
+Database_Rubrik) dan teks soal (diambil dari Sheet Database_Soal) ke Gemini API.
+4. Evaluasi: AI melakukan penilaian berdasarkan deskriptor rubrik dan relevansi jawaban
+terhadap teks soal. Soal pilihan ganda tetap dinilai dengan pencocokan kunci.
+5. Penyimpanan: Hasil (skor, feedback, dan teks soal yang dipakai) dikirim secara otomatis
+ke Sheet Hasil_Penilaian.
 ```
 ## 5. Strategi Implementasi (Tahapan RPD)
 
 ```
 Fase 1: Persiapan (Minggu 1): Penyiapan Google Sheets (Tab Database_Siswa,
-Database_Rubrik & Hasil_Penilaian) dan Prompt Engineering.
+Database_Rubrik, Database_Soal & Hasil_Penilaian) dan Prompt Engineering.
 Fase 2: Pembangunan (Minggu 2-3): Pengembangan UI, integrasi OCR, dan skrip fetch
-rubrik/data siswa dari Sheet ke Gemini API.
+rubrik/data siswa/teks soal dari Sheet ke Gemini API.
 Fase 3: Pengujian (Minggu 4): Uji akurasi penilaian AI dan kemudahan guru dalam mengubah
 rubrik/data siswa via Sheet.
 ```
@@ -98,7 +100,31 @@ Skor_2 Deskriptor untuk level Cukup.
 ```
 Skor_1 Deskriptor untuk level Kurang.
 ```
-## 9. Skema Data Google Sheets
+## 9. Manajemen Bank Soal
+
+Guru mengelola teks soal dan kunci pada tab Database_Soal. Setiap baris merepresentasikan
+satu nomor soal untuk kombinasi kelas dan mapel tertentu. Teks soal dipakai AI sebagai
+konteks agar penilaian jawaban uraian lebih akurat. Kunci jawaban tidak dikirim ke AI.
+
+Struktur Tabel Database_Soal:
+
+```
+Nama Kolom Deskripsi
+```
+```
+Kelas Tingkat kelas atau grup siswa (opsional, kosong berarti semua kelas).
+Mapel Nama mata pelajaran.
+```
+```
+No_Soal Nomor soal.
+Kunci_Jawaban Kunci A-E untuk soal PG; boleh kosong untuk soal Uraian.
+```
+```
+Tipe_Soal Jenis soal: PG atau Uraian. Baris lama tanpa nilai ini dianggap PG.
+Soal Teks pertanyaan yang dipakai sebagai konteks penilaian AI.
+```
+
+## 10. Skema Data Google Sheets
 
 ```
 Nama Kolom (Tab Hasil) Deskripsi
@@ -118,5 +144,13 @@ Hasil_OCR Salinan teks hasil ekstraksi gambar.
 Skor_Analitik Skor per aspek (sesuai rubrik).
 
 Feedback_AI Catatan perbaikan dari AI.
+
+Rekomendasi Rekomendasi perbaikan untuk siswa.
+
+Total_Skor Jumlah skor yang diperoleh.
+
+Total_Maks Jumlah skor maksimal.
+
+Soal Teks soal yang dipakai saat penilaian (tanpa kunci jawaban).
 
 

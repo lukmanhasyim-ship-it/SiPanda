@@ -50,7 +50,10 @@ function _extractJson(text) {
   try {
     parsed = JSON.parse(jsonStr)
   } catch (e) {
-    var fallbackMatch = jsonStr.match(/\{[\s\S]*\}/)
+    var trimmed = jsonStr.trim()
+    var fallbackMatch = trimmed.charAt(0) === '['
+      ? jsonStr.match(/\[[\s\S]*\]/)
+      : jsonStr.match(/\{[\s\S]*\}/)
     if (fallbackMatch) {
       try {
         parsed = JSON.parse(fallbackMatch[0])
@@ -114,10 +117,41 @@ function _formatRubrik(rubrik) {
   return lines.join('\n')
 }
 
-function nilaiJawaban(ocrText, rubrik, siswa, mapel) {
+function formatDaftarSoal(daftarSoal) {
+  if (!daftarSoal || daftarSoal.length === 0) return ''
+
+  var batasKarakter = 1500
+  var uraian = []
+  var pg = []
+
+  for (var i = 0; i < daftarSoal.length; i++) {
+    var item = daftarSoal[i]
+    var teks = String(item.soal || '').trim()
+    if (!teks) continue
+    if (teks.length > batasKarakter) teks = teks.slice(0, batasKarakter) + '...'
+    var baris = item.nomor + '. ' + teks
+    if (item.tipe === 'Uraian') uraian.push(baris)
+    else pg.push(baris)
+  }
+
+  var lines = []
+  if (uraian.length > 0) {
+    lines.push('[Soal Uraian]')
+    lines = lines.concat(uraian)
+  }
+  if (pg.length > 0) {
+    if (lines.length > 0) lines.push('')
+    lines.push('[Soal Pilihan Ganda - hanya konteks]')
+    lines = lines.concat(pg)
+  }
+  return lines.join('\n')
+}
+
+function nilaiJawaban(ocrText, rubrik, siswa, mapel, daftarSoal) {
+  var teksSoal = formatDaftarSoal(daftarSoal)
   var prompt = [
     'Anda adalah asisten penilaian jawaban siswa yang ahli dan objektif.',
-    'Tugas Anda adalah menilai jawaban siswa berdasarkan rubrik yang diberikan.',
+    'Tugas Anda adalah menilai jawaban siswa berdasarkan rubrik dan teks soal yang diberikan.',
     '',
     '--- DATA SISWA ---',
     'Nama: ' + siswa.nama,
@@ -127,6 +161,15 @@ function nilaiJawaban(ocrText, rubrik, siswa, mapel) {
     '--- RUBRIK PENILAIAN ---',
     _formatRubrik(rubrik),
     '',
+  ]
+
+  if (teksSoal) {
+    prompt.push('--- SOAL / PERTANYAAN ---')
+    prompt.push(teksSoal)
+    prompt.push('')
+  }
+
+  prompt = prompt.concat([
     '--- JAWABAN SISWA (HASIL OCR) ---',
     ocrText,
     '',
@@ -136,6 +179,17 @@ function nilaiJawaban(ocrText, rubrik, siswa, mapel) {
     '3. Berikan feedback singkat, padat, dan membangun untuk setiap aspek.',
     '4. Berikan rekomendasi keseluruhan untuk perbaikan siswa.',
     '5. Jika teks tidak terbaca atau tidak relevan, berikan skor 1 dengan catatan.',
+  ])
+
+  if (teksSoal) {
+    prompt = prompt.concat([
+      '6. Gunakan teks soal sebagai konteks utama saat menilai jawaban uraian.',
+      '7. Pastikan jawaban siswa benar-benar menjawab pertanyaan yang dimaksud. Jika jawaban tidak relevan dengan soal, turunkan skor.',
+      '8. Soal pilihan ganda hanya disertakan sebagai konteks. Jangan menilai pilihan ganda di sini; pilihan ganda dinilai terpisah menggunakan kunci jawaban.',
+    ])
+  }
+
+  prompt = prompt.concat([
     '',
     '--- FORMAT RESPON (JSON) ---',
     'Respond with valid JSON only (no markdown formatting):',
@@ -151,7 +205,7 @@ function nilaiJawaban(ocrText, rubrik, siswa, mapel) {
     '  "feedbackAI": "Ringkasan feedback keseluruhan dalam format poin-poin",',
     '  "rekomendasi": "Rekomendasi perbaikan untuk siswa"',
     '}',
-  ].join('\n')
+  ]).join('\n')
 
   var payload = {
     contents: [{
@@ -190,4 +244,88 @@ function nilaiJawaban(ocrText, rubrik, siswa, mapel) {
     feedbackAI: String(parsed.feedbackAI || '').trim(),
     rekomendasi: String(parsed.rekomendasi || '').trim(),
   }
+}
+
+function deteksiIndikasiAI(daftarJawaban, kelas, mapel) {
+  if (!daftarJawaban || daftarJawaban.length === 0) return []
+
+  var kriteria = [
+    '1. Pola struktur dan format:',
+    '   - Terlalu rapi dan sistematis: bullet points, penomoran, atau subjudul simetris bahkan untuk pertanyaan sederhana.',
+    '   - Struktur paragraf kaku: pembuka merangkum topik, isi terbagi rata, penutup menyimpulkan ulang.',
+    '   - Sering memakai transisi baku: "Selain itu", "Oleh karena itu", "Di sisi lain", "Lebih lanjut", "Kesimpulannya".',
+    '2. Pilihan kata dan gaya bahasa:',
+    '   - Frasa klise khas AI: "Di era digital saat ini...", "Penting untuk diingat bahwa...", "Bukan hanya X, tetapi juga Y", kata seperti krusial, esensial, komprehensif.',
+    '   - Ritme kalimat monoton dan panjangnya cenderung rata.',
+    '   - Sangat sopan dan diplomatis, selalu menampilkan sisi positif dan negatif secara seimbang.',
+    '3. Kedalaman isi:',
+    '   - Terlalu umum/surface-level, kurang detail teknis atau contoh nyata.',
+    '   - Minim pengalaman pribadi, emosi tulus, referensi budaya lokal, atau humor yang mengalir alami.',
+    '   - Terlalu banyak basa-basi/over-explaining sebelum masuk inti jawaban.',
+  ].join('\n')
+
+  var jawabanTeks = []
+  for (var i = 0; i < daftarJawaban.length; i++) {
+    var item = daftarJawaban[i]
+    var teks = String(item.jawaban || '').trim()
+    if (teks.length > 3000) teks = teks.slice(0, 3000) + '...'
+    jawabanTeks.push('--- SISWA ' + (i + 1) + ' ---')
+    jawabanTeks.push('NIS: ' + String(item.nis || ''))
+    jawabanTeks.push('Nama: ' + String(item.nama || ''))
+    jawabanTeks.push('Jawaban:')
+    jawabanTeks.push(teks || '(kosong)')
+    jawabanTeks.push('')
+  }
+
+  var prompt = [
+    'Anda adalah analis gaya tulisan yang bertugas mendeteksi indikasi jawaban yang dihasilkan atau dibantu AI.',
+    'Kelas: ' + kelas,
+    'Mata Pelajaran: ' + mapel,
+    '',
+    'Gunakan tanda-tanda berikut:',
+    kriteria,
+    '',
+    '--- JAWABAN SISWA ---',
+    jawabanTeks.join('\n'),
+    '',
+    '--- INSTRUKSI ---',
+    '1. Nilai setiap jawaban secara konservatif. Tandai indikasiAI=true hanya jika ada minimal dua ciri kuat yang muncul bersamaan.',
+    '2. Jangan menuduh pasti; ini hanya indikasi untuk ditinjau guru.',
+    '3. keyakinan adalah angka 0-100.',
+    '4. alasan harus singkat dan merujuk pada ciri yang terlihat.',
+    '5. ciri berisi daftar ciri yang terdeteksi.',
+    '',
+    '--- FORMAT RESPON (JSON) ---',
+    'Kembalikan hanya JSON valid tanpa markdown:',
+    '[',
+    '  {',
+    '    "nis": "NIS siswa",',
+    '    "indikasiAI": true,',
+    '    "keyakinan": 80,',
+    '    "alasan": "Alasan singkat",',
+    '    "ciri": ["ciri 1", "ciri 2"]',
+    '  }',
+    ']',
+  ].join('\n')
+
+  var payload = {
+    contents: [{
+      parts: [{ text: prompt }],
+    }],
+    generationConfig: {
+      temperature: 0.1,
+      topP: 0.8,
+      maxOutputTokens: 4096,
+    },
+  }
+
+  var rawText = _callGemini(payload)
+  if (!rawText.trim()) {
+    throw new Error('Gemini tidak memberikan respons untuk analisis indikasi AI.')
+  }
+
+  var parsed = _extractJson(rawText)
+  if (Array.isArray(parsed)) return parsed
+  if (parsed && Array.isArray(parsed.results)) return parsed.results
+  return []
 }

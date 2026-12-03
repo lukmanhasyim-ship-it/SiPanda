@@ -10,7 +10,7 @@ function load() {
       rubrikCache = JSON.parse(stored)
       return rubrikCache
     }
-  } catch (e) {
+  } catch {
     console.warn('[RubrikStore] Gagal baca localStorage, pakai default')
   }
   rubrikCache = []

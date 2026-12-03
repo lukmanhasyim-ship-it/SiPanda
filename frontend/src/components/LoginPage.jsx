@@ -6,9 +6,13 @@ var CLIENT_ID = '254150534305-3i5spnu6d114b4q969qi6k5ggvvreqqe.apps.googleuserco
 
 export default function LoginPage({ onLoginSuccess }) {
   const btnRef = useRef(null)
+  const containerRef = useRef(null)
   const onLoginSuccessRef = useRef(onLoginSuccess)
   const loginModeRef = useRef('teacher')
   const registrationKeyRef = useRef('')
+  const widthRef = useRef(320)
+  const [buttonWidth, setButtonWidth] = useState(320)
+  const [googleReady, setGoogleReady] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [studentLoginOpen, setStudentLoginOpen] = useState(false)
@@ -33,7 +37,7 @@ export default function LoginPage({ onLoginSuccess }) {
   }, [])
 
   useEffect(function () {
-    var timer = setInterval(function () {
+    const timer = setInterval(function () {
       if (window.google && window.google.accounts && btnRef.current) {
         clearInterval(timer)
         window.google.accounts.id.initialize({
@@ -55,19 +59,39 @@ export default function LoginPage({ onLoginSuccess }) {
           },
           cancel_on_tap_outside: false,
         })
-        window.google.accounts.id.renderButton(btnRef.current, {
-          type: 'standard',
-          shape: 'rectangular',
-          theme: 'outline',
-          text: 'signin_with',
-          size: 'large',
-          width: 320,
-          logo_alignment: 'center',
-        })
+        setGoogleReady(true)
       }
     }, 200)
     return function () { clearInterval(timer) }
   }, [])
+
+  // Lebar tombol Google mengikuti lebar kartu agar tidak meluber di layar kecil.
+  useEffect(function () {
+    const updateWidth = function () {
+      const available = containerRef.current ? containerRef.current.clientWidth : window.innerWidth
+      const next = Math.max(200, Math.min(320, Math.floor(available || 320)))
+      if (next !== widthRef.current) {
+        widthRef.current = next
+        setButtonWidth(next)
+      }
+    }
+    updateWidth()
+    window.addEventListener('resize', updateWidth)
+    return function () { window.removeEventListener('resize', updateWidth) }
+  }, [])
+
+  useEffect(function () {
+    if (!googleReady || !btnRef.current || !window.google?.accounts?.id) return
+    window.google.accounts.id.renderButton(btnRef.current, {
+      type: 'standard',
+      shape: 'rectangular',
+      theme: 'outline',
+      text: 'signin_with',
+      size: 'large',
+      width: buttonWidth,
+      logo_alignment: 'center',
+    })
+  }, [googleReady, buttonWidth])
 
   const handleStudentLoginToggle = function () {
     const open = !studentLoginOpen
@@ -110,29 +134,29 @@ export default function LoginPage({ onLoginSuccess }) {
   }
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center px-4 py-12">
+    <div className="flex min-h-dvh items-center justify-center bg-background px-3 pt-8 pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-4 sm:py-12">
       <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          <div className="w-14 h-14 rounded-xl bg-primary flex items-center justify-center text-white font-bold text-xl shadow-sm mx-auto mb-4">
+        <div className="mb-6 text-center sm:mb-8">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-primary text-xl font-bold text-white shadow-sm">
             SP
           </div>
           <h1 className="text-xl font-bold text-text">Sipanda</h1>
-          <p className="text-sm text-text-muted mt-1">
+          <p className="mt-1 text-sm text-text-muted">
             Sistem Penilaian Jawaban Siswa Berbasis AI
           </p>
         </div>
 
-        <div className="bg-surface rounded-2xl border border-border shadow-sm p-6 sm:p-8">
+        <div className="rounded-2xl border border-border bg-surface p-4 shadow-sm sm:p-8">
           <h2 className="mb-5 text-center text-base font-semibold text-text">Lanjutkan dengan Google</h2>
-          <div className="flex justify-center">
-            <div ref={btnRef}></div>
+          <div ref={containerRef} className="w-full">
+            <div ref={btnRef} className="mx-auto w-full max-w-[320px]" />
           </div>
 
           <button
             type="button"
             onClick={handleStudentLoginToggle}
             disabled={loading}
-            className="mt-4 w-full rounded-md border border-border px-4 py-2.5 text-sm font-medium text-text transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
+            className="mt-4 min-h-11 w-full rounded-md border border-border px-4 py-2.5 text-sm font-medium text-text transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {studentLoginOpen ? 'Tutup pilihan login siswa' : 'Masuk sebagai siswa'}
           </button>
@@ -142,7 +166,12 @@ export default function LoginPage({ onLoginSuccess }) {
               <p className="text-sm text-text-muted">Pilih kelas dan nama. Setelah itu, lanjutkan memakai tombol Google di atas.</p>
               <label className="block text-sm font-medium text-text">
                 Kelas
-                <select value={kelas} onChange={handleClassChange} disabled={loadingKelas || loading} className="mt-1.5 w-full rounded-md border border-border bg-white px-3 py-2.5 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/20">
+                <select
+                  value={kelas}
+                  onChange={handleClassChange}
+                  disabled={loadingKelas || loading}
+                  className="mt-1.5 min-h-11 w-full rounded-md border border-border bg-white px-3 py-2.5 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/20"
+                >
                   <option value="">{loadingKelas ? 'Memuat kelas...' : 'Pilih kelas'}</option>
                   {kelasList.map((item) => <option key={item} value={item}>{item}</option>)}
                 </select>
@@ -156,7 +185,7 @@ export default function LoginPage({ onLoginSuccess }) {
                 ) : siswaList.length === 0 ? (
                   <p className="rounded-md border border-border bg-gray-50 px-3 py-3 text-sm text-text-muted">Belum ada siswa pada kelas ini</p>
                 ) : (
-                  <ul className="max-h-64 divide-y divide-border overflow-y-auto rounded-md border border-border" aria-label="Daftar siswa">
+                  <ul className="max-h-64 divide-y divide-border overflow-y-auto overscroll-contain rounded-md border border-border" aria-label="Daftar siswa">
                     {siswaList.map((student) => (
                       <li key={student.registrationKey}>
                         <button
@@ -164,7 +193,7 @@ export default function LoginPage({ onLoginSuccess }) {
                           disabled={loading}
                           aria-pressed={registrationKey === student.registrationKey}
                           onClick={() => handleStudentChange({ target: { value: student.registrationKey } })}
-                          className={`flex w-full items-center justify-between gap-3 px-3 py-3 text-left transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60 ${registrationKey === student.registrationKey ? 'bg-primary-light/50' : 'bg-white'}`}
+                          className={`flex min-h-11 w-full items-center justify-between gap-3 px-3 py-3 text-left transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60 ${registrationKey === student.registrationKey ? 'bg-primary-light/50' : 'bg-white'}`}
                         >
                           <span className="min-w-0">
                             <span className="block truncate text-sm font-medium text-text">{student.nama}</span>
@@ -185,22 +214,22 @@ export default function LoginPage({ onLoginSuccess }) {
           )}
 
           {error && (
-            <div className="mt-4 p-3 rounded-lg bg-danger-light border border-danger/30 flex items-start gap-2">
-              <svg className="w-4 h-4 text-danger shrink-0 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
+            <div className="mt-4 flex items-start gap-2 rounded-lg border border-danger/30 bg-danger-light p-3">
+              <svg className="mt-0.5 h-4 w-4 shrink-0 text-danger" fill="currentColor" viewBox="0 0 20 20">
                 <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
               </svg>
-              <span className="text-xs text-danger">{error}</span>
+              <span className="min-w-0 break-words text-xs text-danger">{error}</span>
             </div>
           )}
 
           {loading && (
             <div className="mt-4 text-center">
-              <div className="w-5 h-5 rounded-full border-2 border-primary-light animate-spin border-t-primary mx-auto" />
-              <p className="text-xs text-text-muted mt-2">Memverifikasi...</p>
+              <div className="mx-auto h-5 w-5 animate-spin rounded-full border-2 border-primary-light border-t-primary" />
+              <p className="mt-2 text-xs text-text-muted">Memverifikasi...</p>
             </div>
           )}
 
-          <p className="text-xs text-text-muted text-center mt-6">
+          <p className="mt-6 text-center text-xs text-text-muted">
             Akun Google akan dikenali otomatis sebagai guru atau siswa.
           </p>
         </div>

@@ -10,7 +10,7 @@ function load() {
       cache = JSON.parse(stored)
       return cache
     }
-  } catch (e) {
+  } catch {
     console.warn('[SiswaStore] Gagal baca localStorage')
   }
   cache = {}
@@ -39,7 +39,7 @@ export function getSiswaByNis(nis) {
 export function getSiswaByKelas(kelas) {
   const data = load()
   return Object.entries(data)
-    .filter(([_, s]) => s.kelas === kelas)
+    .filter(([, s]) => s.kelas === kelas)
     .map(([nis, s]) => ({ nis, ...s }))
 }
 

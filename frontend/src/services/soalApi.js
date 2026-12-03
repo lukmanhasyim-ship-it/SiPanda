@@ -5,8 +5,13 @@ export async function fetchAllSoal() {
   return res.data
 }
 
-export async function addSoal({ kelas, mapel, nomor, kunci }) {
-  const res = await callGAS({ action: 'addSoal', kelas, mapel, nomor, kunci })
+export async function addSoal({ kelas, mapel, nomor, kunci, tipe, soal }) {
+  const res = await callGAS({ action: 'addSoal', kelas, mapel, nomor, kunci, tipe, soal })
+  return res.data
+}
+
+export async function updateSoal({ kelas, mapel, nomor, kunci, tipe, soal }) {
+  const res = await callGAS({ action: 'updateSoal', kelas, mapel, nomor, kunci, tipe, soal })
   return res.data
 }
 

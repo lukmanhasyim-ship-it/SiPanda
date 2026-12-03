@@ -7,7 +7,9 @@ function getGoogleToken() {
       var data = JSON.parse(s)
       return data.token || null
     }
-  } catch {}
+  } catch {
+    // ignore malformed or unavailable local storage
+  }
   return null
 }
 
@@ -61,7 +63,7 @@ export async function callGAS(payload) {
   } catch (err) {
     clearTimeout(timeoutId)
     if (err.name === 'AbortError') {
-      throw new Error('Waktu permintaan habis. Silakan coba lagi.')
+      throw new Error('Waktu permintaan habis. Silakan coba lagi.', { cause: err })
     }
     throw err
   }

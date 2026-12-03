@@ -3,4 +3,4 @@ export { fetchAllSiswa, fetchSiswaByKelas, addSiswa, updateSiswa, deleteSiswa, i
 export { fetchAllRubrik, fetchRubrikByKelasMapel, addRubrik, updateRubrik, deleteRubrik, importRubrik } from './rubrikApi'
 export { fetchRiwayatHasil, processAnswer } from './hasilApi'
 export { fetchAllKelas, addKelas, deleteKelas } from './kelasApi'
-export { fetchAllMapel, addMapel, deleteMapel, importMapel } from './mapelApi'
+export { fetchAllMapel, fetchAllMapelEntries, addMapel, deleteMapel, importMapel } from './mapelApi'

@@ -86,6 +86,7 @@ var SHEET_NAMES = {
   RUBRIK: 'Database_Rubrik',
   SOAL: 'Database_Soal',
   HASIL: 'Hasil_Penilaian',
+  ANALISIS: 'Analisis_Jawaban',
   KELAS: 'Database_Kelas',
   MAPEL: 'Database_Mapel',
   GURU: 'Database_Guru',
@@ -147,14 +148,16 @@ function doPost(e) {
     }
 
     if (action === 'getTeacherDashboard') {
+      var dashboardData = {
+        siswa: getAllSiswa(),
+        kelas: getAllKelas(),
+        mapel: getAllMapel(),
+        hasil: getRiwayatHasil(100),
+        belumDinilai: getSiswaBelumDinilaiPerMapel('', '')
+      }
       return sendJson({
         success: true,
-        data: {
-          siswa: getAllSiswa(),
-          kelas: getAllKelas(),
-          mapel: getAllMapel(),
-          hasil: getRiwayatHasil(100),
-        },
+        data: dashboardData,
       })
     }
 
@@ -178,10 +181,25 @@ function doPost(e) {
       var soalMapelBaru = String(data.mapel || '').trim()
       var soalNomorBaru = String(data.nomor || '').trim()
       var soalKunciBaru = String(data.kunci || '').trim().toUpperCase()
-      if (!soalKelasBaru || !soalMapelBaru || !/^\d+$/.test(soalNomorBaru) || !/^[ABCDE]$/.test(soalKunciBaru)) {
-        return sendJson({ success: false, error: 'Kelas, mapel, nomor soal, dan kunci A-E wajib diisi dengan benar' })
+      var soalTipeBaru = String(data.tipe || data.tipe_soal || '').trim()
+      var soalTeksBaru = String(data.soal || data.pertanyaan || '').trim()
+      if (!soalKelasBaru || !soalMapelBaru || !/^\d+$/.test(soalNomorBaru)) {
+        return sendJson({ success: false, error: 'Kelas, mapel, dan nomor soal wajib diisi dengan benar' })
       }
-      return sendJson({ success: true, data: addSoal(soalKelasBaru, soalMapelBaru, soalNomorBaru, soalKunciBaru) })
+      return sendJson({ success: true, data: addSoal(soalKelasBaru, soalMapelBaru, soalNomorBaru, soalKunciBaru, soalTipeBaru, soalTeksBaru) })
+    }
+
+    if (action === 'updateSoal') {
+      var editKelas = String(data.kelas || '').trim()
+      var editMapel = String(data.mapel || '').trim()
+      var editNomor = String(data.nomor || '').trim()
+      var editKunci = String(data.kunci || '').trim().toUpperCase()
+      var editTipe = String(data.tipe || data.tipe_soal || '').trim()
+      var editTeks = String(data.soal || data.pertanyaan || '').trim()
+      if (!editKelas || !editMapel || !/^\d+$/.test(editNomor)) {
+        return sendJson({ success: false, error: 'Kelas, mapel, dan nomor soal wajib diisi dengan benar' })
+      }
+      return sendJson({ success: true, data: updateSoal(editKelas, editMapel, editNomor, editKunci, editTipe, editTeks) })
     }
 
     if (action === 'deleteSoal') {
@@ -221,6 +239,45 @@ function doPost(e) {
     if (action === 'getRiwayatHasil') {
       var riwayat = getRiwayatHasil(data.limit || 50)
       return sendJson({ success: true, data: riwayat })
+    }
+
+    if (action === 'getSiswaBelumDinilaiPerMapel') {
+      var kelas = String(data.kelas || '').trim()
+      var mapel = String(data.mapel || '').trim()
+      return sendJson({ success: true, data: getSiswaBelumDinilaiPerMapel(kelas, mapel) })
+    }
+
+    if (action === 'analyzeAnswerSimilarity') {
+      if (typeof analyzeAnswerSimilarity !== 'function') {
+        return sendJson({
+          success: false,
+          error: 'Fitur analisis belum tersedia di backend. Pastikan SheetsService.gs versi terbaru sudah dipasang, lalu deploy ulang Web App.',
+        })
+      }
+      var similarityKelas = String(data.kelas || '').trim()
+      var similarityMapel = String(data.mapel || '').trim()
+      return sendJson({ success: true, data: analyzeAnswerSimilarity(similarityKelas, similarityMapel) })
+    }
+
+    if (action === 'analyzeAIIndication') {
+      if (typeof analyzeAIIndication !== 'function' || typeof deteksiIndikasiAI !== 'function') {
+        return sendJson({
+          success: false,
+          error: 'Fitur analisis AI belum tersedia di backend. Pastikan SheetsService.gs dan GeminiService.gs versi terbaru sudah dipasang, lalu deploy ulang Web App.',
+        })
+      }
+      var aiKelas = String(data.kelas || '').trim()
+      var aiMapel = String(data.mapel || '').trim()
+      return sendJson({ success: true, data: analyzeAIIndication(aiKelas, aiMapel) })
+    }
+
+    if (action === 'getAnalysisResults') {
+      if (typeof getAnalysisResults !== 'function') {
+        return sendJson({ success: true, data: [] })
+      }
+      var analysisKelas = String(data.kelas || '').trim()
+      var analysisMapel = String(data.mapel || '').trim()
+      return sendJson({ success: true, data: getAnalysisResults(analysisKelas, analysisMapel) })
     }
 
     if (action === 'addSiswa') {
@@ -282,19 +339,26 @@ function doPost(e) {
     }
 
     if (action === 'getAllMapel') {
-      var mapelList = getAllMapel()
+      var mapelKelasFilter = data.kelas !== undefined && data.kelas !== null ? String(data.kelas).trim() : ''
+      var mapelList = getAllMapel(mapelKelasFilter)
       return sendJson({ success: true, data: mapelList })
+    }
+
+    if (action === 'getAllMapelEntries') {
+      return sendJson({ success: true, data: getAllMapelEntries() })
     }
 
     if (action === 'addMapel') {
       if (!data.mapel) return sendJson({ success: false, error: 'Nama mapel wajib diisi' })
-      var newMapel = addMapel(String(data.mapel).trim())
+      var mapelKelasBaru = data.kelas !== undefined && data.kelas !== null ? String(data.kelas).trim() : ''
+      var newMapel = addMapel(String(data.mapel).trim(), mapelKelasBaru)
       return sendJson({ success: true, data: newMapel })
     }
 
     if (action === 'deleteMapel') {
       if (!data.mapel) return sendJson({ success: false, error: 'Nama mapel wajib diisi' })
-      deleteMapel(String(data.mapel).trim())
+      var mapelKelasHapus = data.kelas !== undefined && data.kelas !== null ? String(data.kelas).trim() : undefined
+      deleteMapel(String(data.mapel).trim(), mapelKelasHapus)
       return sendJson({ success: true })
     }
 
@@ -341,6 +405,8 @@ function handleProcessAnswer(data) {
   if (!nis)     return sendJson({ success: false, error: 'NIS wajib diisi' })
   if (!kelas)   return sendJson({ success: false, error: 'Kelas wajib diisi' })
   if (!mapel)   return sendJson({ success: false, error: 'Mata pelajaran wajib diisi' })
+  var mapelValidation = validateMapelForKelas(kelas, mapel)
+  if (mapelValidation) return sendJson({ success: false, error: mapelValidation })
   if (images.length === 0) return sendJson({ success: false, error: 'Pilih minimal satu gambar lembar jawaban' })
   if (images.length > 10) return sendJson({ success: false, error: 'Maksimal 10 gambar per penilaian' })
   for (var imageIndex = 0; imageIndex < images.length; imageIndex++) {
@@ -355,17 +421,27 @@ function handleProcessAnswer(data) {
     return sendJson({ success: false, error: 'Siswa dengan NIS ' + nis + ' tidak ditemukan' })
   }
 
-  // 2. Ambil rubrik
+  // 2. Ambil rubrik dan bank soal
   var rubrik = getRubrikByKelasMapel(kelas, mapel)
   if (!rubrik || rubrik.aspek.length === 0) {
     return sendJson({ success: false, error: 'Rubrik untuk ' + kelas + ' - ' + mapel + ' belum tersedia' })
   }
 
+  var daftarSoal = getSoalByKelasMapel(kelas, mapel)
+  var teksSoalKosong = daftarSoal.filter(function (item) { return !item.soal }).length
+
   // 3. OCR via Gemini
   var ocrText = extractTextFromImage(images)
 
-  // 4. Penilaian AI
-  var aiResult = nilaiJawaban(ocrText, rubrik, siswa, mapel)
+  // 4. Penilaian AI dengan konteks soal
+  var aiResult = nilaiJawaban(ocrText, rubrik, siswa, mapel, daftarSoal)
+
+  var peringatan = ''
+  if (daftarSoal.length === 0) {
+    peringatan = 'Bank soal untuk ' + kelas + ' - ' + mapel + ' belum tersedia. AI menilai berdasarkan rubrik saja.'
+  } else if (teksSoalKosong > 0) {
+    peringatan = teksSoalKosong + ' soal belum memiliki teks pertanyaan. Lengkapi di Bank Soal agar analisis AI lebih akurat.'
+  }
 
   return sendJson({
     success: true,
@@ -381,6 +457,8 @@ function handleProcessAnswer(data) {
       totalMaks: aiResult.totalMaks,
       feedbackAI: aiResult.feedbackAI,
       rekomendasi: aiResult.rekomendasi,
+      daftarSoal: daftarSoal,
+      peringatan: peringatan,
     },
   })
 }
@@ -393,20 +471,29 @@ function handleAssessmentReview(data) {
   var jawaban = data.jawaban || []
   if (!nis || !kelas || !mapel) return sendJson({ success: false, error: 'Data hasil AI tidak lengkap' })
   if (!Array.isArray(jawaban)) return sendJson({ success: false, error: 'Jawaban harus berupa daftar pilihan' })
+  var mapelValidation = validateMapelForKelas(kelas, mapel)
+  if (mapelValidation) return sendJson({ success: false, error: mapelValidation })
 
   var siswa = getSiswaByNis(nis)
   if (!siswa || siswa.kelas !== kelas) return sendJson({ success: false, error: 'Siswa tidak ditemukan pada kelas yang dipilih' })
-  var soal = getSoalByKelasMapel(kelas, mapel)
-  if (soal.length === 0) return sendJson({ success: false, error: 'Kunci soal untuk mapel ini belum tersedia' })
+
+  var semuaSoal = getSoalByKelasMapel(kelas, mapel)
+  if (semuaSoal.length === 0) return sendJson({ success: false, error: 'Bank soal untuk mapel ini belum tersedia' })
+  var soalPG = semuaSoal.filter(function (item) { return item.tipe !== 'Uraian' })
   var jawabanByNomor = {}
-  for (var i = 0; i < jawaban.length; i++) {
-    var nomor = String(jawaban[i].nomor || '').trim()
-    var pilihan = String(jawaban[i].jawaban || '').trim().toUpperCase()
-    if (!/^[ABCDE-]$/.test(pilihan)) return sendJson({ success: false, error: 'Setiap soal harus dijawab dengan pilihan A sampai E atau kosong' })
-    if (!soal.some(function(item) { return String(item.nomor) === nomor })) return sendJson({ success: false, error: 'Nomor soal tidak sesuai Database_Soal' })
-    jawabanByNomor[nomor] = pilihan
+
+  if (soalPG.length === 0) {
+    if (jawaban.length > 0) return sendJson({ success: false, error: 'Tidak ada soal pilihan ganda yang perlu dikoreksi' })
+  } else {
+    for (var i = 0; i < jawaban.length; i++) {
+      var nomor = String(jawaban[i].nomor || '').trim()
+      var pilihan = String(jawaban[i].jawaban || '').trim().toUpperCase()
+      if (!/^[ABCDE-]$/.test(pilihan)) return sendJson({ success: false, error: 'Setiap soal harus dijawab dengan pilihan A sampai E atau kosong' })
+      if (!soalPG.some(function (item) { return String(item.nomor) === nomor })) return sendJson({ success: false, error: 'Nomor soal tidak sesuai daftar soal pilihan ganda' })
+      jawabanByNomor[nomor] = pilihan
+    }
+    if (jawaban.length !== soalPG.length) return sendJson({ success: false, error: 'Jumlah jawaban tidak sesuai dengan jumlah soal pilihan ganda' })
   }
-  if (jawaban.length !== soal.length) return sendJson({ success: false, error: 'Jumlah jawaban tidak sesuai dengan jumlah soal pada Database_Soal' })
 
   var skorAnalitik = Array.isArray(aiResult.skorAnalitik) ? aiResult.skorAnalitik : []
   var skorEsai = 0
@@ -421,8 +508,8 @@ function handleAssessmentReview(data) {
   }
 
   var skorPG = 0
-  for (var j = 0; j < soal.length; j++) {
-    var kunci = soal[j]
+  for (var j = 0; j < soalPG.length; j++) {
+    var kunci = soalPG[j]
     var jawabanSiswa = jawabanByNomor[String(kunci.nomor)]
     var benar = jawabanSiswa === kunci.kunci
     if (benar) skorPG++
@@ -436,23 +523,32 @@ function handleAssessmentReview(data) {
   }
 
   var totalSkor = skorEsai + skorPG
-  var totalMaks = maksEsai + soal.length
+  var totalMaks = maksEsai + soalPG.length
   var nilaiAkhir = totalMaks > 0 ? Math.round((totalSkor / totalMaks) * 100) : 0
-  var feedbackAI = String(aiResult.feedbackAI || '') + '\nPG benar: ' + skorPG + ' dari ' + soal.length + ' soal.'
+  var feedbackAI = String(aiResult.feedbackAI || '')
+  if (soalPG.length > 0) {
+    feedbackAI += (feedbackAI ? '\n' : '') + 'PG benar: ' + skorPG + ' dari ' + soalPG.length + ' soal.'
+  }
   var rekomendasi = String(aiResult.rekomendasi || '')
-  var hasilJawaban = jawaban.map(function(item) { return item.nomor + '. ' + String(item.jawaban).toUpperCase() }).join('\n')
+  var hasilOCR = String(aiResult.hasilOCR || '')
+  if (soalPG.length > 0) {
+    var hasilJawaban = jawaban.map(function (item) { return item.nomor + '. ' + String(item.jawaban).toUpperCase() }).join('\n')
+    hasilOCR += '\n\nJawaban PG\n' + hasilJawaban
+  }
+  var soalTeks = formatDaftarSoal(semuaSoal)
 
   simpanHasil({
     nis: nis,
     namaSiswa: siswa.nama,
     kelas: kelas,
     mapel: mapel,
-    hasilOCR: String(aiResult.hasilOCR || '') + '\n\nJawaban PG\n' + hasilJawaban,
+    hasilOCR: hasilOCR,
     skorAnalitik: JSON.stringify(skorAnalitik),
     feedbackAI: feedbackAI,
     rekomendasi: rekomendasi,
     totalSkor: totalSkor,
     totalMaks: totalMaks,
+    soal: soalTeks,
   })
 
   return sendJson({
@@ -463,13 +559,14 @@ function handleAssessmentReview(data) {
       kelas: kelas,
       mapel: mapel,
       timestamp: new Date().toISOString(),
-      hasilOCR: String(aiResult.hasilOCR || '') + '\n\nJawaban PG\n' + hasilJawaban,
+      hasilOCR: hasilOCR,
       skorAnalitik: skorAnalitik,
       totalSkor: totalSkor,
       totalMaks: totalMaks,
       nilaiAkhir: nilaiAkhir,
       feedbackAI: feedbackAI,
       rekomendasi: rekomendasi,
+      soal: soalTeks,
     },
   })
 }
@@ -638,10 +735,11 @@ function ensureAllSheets() {
   var headers = {
     Database_Siswa: ['NIS', 'Nama_Siswa', 'Kelas', 'Email'],
     Database_Rubrik: ['Kelas', 'Mapel', 'Aspek_Penilaian', 'Skor_4', 'Skor_3', 'Skor_2', 'Skor_1'],
-    Database_Soal: ['Kelas', 'Mapel', 'No_Soal', 'Kunci_Jawaban'],
-    Hasil_Penilaian: ['Timestamp', 'NIS', 'Nama_Siswa', 'Kelas', 'Mapel', 'Hasil_OCR', 'Skor_Analitik', 'Feedback_AI', 'Rekomendasi', 'Total_Skor', 'Total_Maks'],
+    Database_Soal: ['Kelas', 'Mapel', 'No_Soal', 'Kunci_Jawaban', 'Tipe_Soal', 'Soal'],
+    Hasil_Penilaian: ['Timestamp', 'NIS', 'Nama_Siswa', 'Kelas', 'Mapel', 'Hasil_OCR', 'Skor_Analitik', 'Feedback_AI', 'Rekomendasi', 'Total_Skor', 'Total_Maks', 'Soal'],
+    Analisis_Jawaban: ['Timestamp_Analisis', 'Kelas', 'Mapel', 'NIS', 'Nama_Siswa', 'Indikasi_AI', 'Keyakinan_AI', 'Alasan_AI', 'Ciri_AI', 'Metode_AI', 'Indikasi_Mencontek', 'Kemiripan_Tertinggi', 'Kemiripan'],
     Database_Kelas: ['Kelas'],
-    Database_Mapel: ['Mapel'],
+    Database_Mapel: ['Kelas', 'Mapel'],
     Database_Guru: ['Nama_Guru', 'Email'],
   }
   for (var key in names) {
@@ -653,7 +751,111 @@ function ensureAllSheets() {
     }
   }
   _ensureSiswaEmailColumn()
+  if (typeof _ensureSheetColumns === 'function') {
+    _ensureSheetColumns(SHEET_NAMES.SOAL)
+    _ensureSheetColumns(SHEET_NAMES.HASIL)
+    _ensureSheetColumns(SHEET_NAMES.ANALISIS)
+    _ensureSheetColumns(SHEET_NAMES.MAPEL)
+  }
   _sheetsEnsured = true
+}
+
+function getSiswaBelumDinilaiPerMapel(kelasFilter, mapelFilter) {
+  var allSiswa = getAllSiswa()
+  var allHasil = getRiwayatHasil(99999)
+  var allEntries = getAllMapelEntries()
+
+  // Build map of kelas -> siswa NIS and a set of known classes.
+  var siswaByKelas = {}
+  var knownKelas = {}
+  for (var i = 0; i < allSiswa.length; i++) {
+    var kelasSiswa = String(allSiswa[i].kelas).trim()
+    if (!kelasSiswa) continue
+    knownKelas[kelasSiswa] = true
+    if (!siswaByKelas[kelasSiswa]) siswaByKelas[kelasSiswa] = []
+    siswaByKelas[kelasSiswa].push(allSiswa[i].nis)
+  }
+  var daftarKelas = getAllKelas()
+  for (var d = 0; d < daftarKelas.length; d++) {
+    var kelasDaftar = String(daftarKelas[d] || '').trim()
+    if (kelasDaftar) knownKelas[kelasDaftar] = true
+  }
+
+  // mapelByKelas: kelas -> { normalizedMapel: displayName }
+  var mapelByKelas = {}
+  function registerMapel(kelas, mapel) {
+    var kelasName = String(kelas || '').trim()
+    var mapelName = String(mapel || '').trim()
+    if (!kelasName || !mapelName) return
+    if (!mapelByKelas[kelasName]) mapelByKelas[kelasName] = {}
+    var key = mapelName.toLowerCase()
+    if (!mapelByKelas[kelasName][key]) mapelByKelas[kelasName][key] = mapelName
+  }
+
+  for (var kelasKnown in knownKelas) {
+    if (!mapelByKelas[kelasKnown]) mapelByKelas[kelasKnown] = {}
+  }
+
+  // Mapel global berlaku untuk semua kelas; mapel berkelas hanya untuk kelasnya.
+  for (var e = 0; e < allEntries.length; e++) {
+    var entry = allEntries[e]
+    if (entry.kelas) {
+      registerMapel(entry.kelas, entry.mapel)
+    } else {
+      for (var kelasGlobal in knownKelas) registerMapel(kelasGlobal, entry.mapel)
+    }
+  }
+
+  // Riwayat hasil tetap dihitung walau mapel belum terdaftar.
+  var graded = {}
+  for (var h = 0; h < allHasil.length; h++) {
+    var hasil = allHasil[h]
+    var hasilKelas = String(hasil.kelas || '').trim()
+    var hasilMapel = String(hasil.mapel || '').trim()
+    registerMapel(hasilKelas, hasilMapel)
+    if (!hasilKelas || !hasilMapel) continue
+    var gradedKey = hasilKelas.toLowerCase() + '|' + hasilMapel.toLowerCase()
+    if (!graded[gradedKey]) graded[gradedKey] = {}
+    graded[gradedKey][String(hasil.nis).trim()] = true
+  }
+
+  var filterKelas = String(kelasFilter || '').trim().toLowerCase()
+  var filterMapel = String(mapelFilter || '').trim().toLowerCase()
+
+  var kelasList = []
+  if (filterKelas) {
+    for (var kelasKey in knownKelas) {
+      if (kelasKey.toLowerCase() === filterKelas) {
+        kelasList.push(kelasKey)
+        break
+      }
+    }
+    if (kelasList.length === 0) kelasList.push(String(kelasFilter).trim())
+  } else {
+    kelasList = Object.keys(knownKelas)
+  }
+
+  var result = {}
+  for (var k = 0; k < kelasList.length; k++) {
+    var kelas = kelasList[k]
+    var mapelMap = mapelByKelas[kelas] || {}
+    var siswaInKelas = siswaByKelas[kelas] || []
+
+    for (var mapelKey in mapelMap) {
+      if (filterMapel && mapelKey !== filterMapel) continue
+      var mapel = mapelMap[mapelKey]
+      var gradedNIS = graded[kelas.toLowerCase() + '|' + mapelKey] || {}
+      var ungraded = []
+      for (var s = 0; s < siswaInKelas.length; s++) {
+        if (!gradedNIS[String(siswaInKelas[s]).trim()]) ungraded.push(siswaInKelas[s])
+      }
+      if (ungraded.length === 0) continue
+      if (!result[mapel]) result[mapel] = {}
+      result[mapel][kelas] = ungraded.sort()
+    }
+  }
+
+  return result
 }
 
 function sendJson(obj) {

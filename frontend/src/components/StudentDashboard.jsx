@@ -98,31 +98,35 @@ export default function StudentDashboard({ user, onLogout }) {
   const student = dashboard?.siswa || user
 
   return (
-    <div className="min-h-screen bg-background px-4 py-8 sm:py-12">
-      <main className="mx-auto max-w-5xl space-y-6">
-        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
-          <div>
-            <p className="text-xs font-semibold uppercase text-primary">Dashboard Siswa</p>
-            <h1 className="mt-1 text-xl font-semibold text-text">Halo, {student?.nama || student?.namaSiswa || user?.name}</h1>
+    <div className="min-h-dvh bg-background px-3.5 pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-4 sm:py-12">
+      <main className="mx-auto max-w-5xl space-y-5 sm:space-y-6">
+        <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4 sm:items-center sm:pb-5">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase text-primary sm:text-xs">Dashboard Siswa</p>
+            <h1 className="mt-1 break-words text-lg font-semibold text-text sm:text-xl">Halo, {student?.nama || student?.namaSiswa || user?.name}</h1>
             <p className="mt-1 text-sm text-text-muted">Kelas {student?.kelas || user?.kelas} · {student?.nis || user?.nis}</p>
           </div>
-          <button type="button" onClick={onLogout} className="rounded-md border border-border px-3 py-2 text-sm font-medium text-text hover:bg-gray-50">
+          <button
+            type="button"
+            onClick={onLogout}
+            className="min-h-11 rounded-md border border-border px-4 py-2 text-sm font-medium text-text transition-colors hover:bg-gray-50"
+          >
             Keluar
           </button>
         </header>
 
-        <section className="grid gap-5 sm:grid-cols-[1fr_auto] sm:items-end">
-          <div>
+        <section className="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
+          <div className="min-w-0">
             <h2 className="text-base font-semibold text-text">Nilai per Mata Pelajaran</h2>
             <p className="mt-1 text-sm text-text-muted">Nilai akhir merupakan rata-rata nilai pilihan ganda dan esai.</p>
           </div>
-          <div className="border-l-2 border-primary pl-4 sm:text-right">
+          <div className="border-l-2 border-primary pl-3 sm:pl-4 sm:text-right">
             <p className="text-xs text-text-muted">Rata-rata seluruh mapel</p>
             <p className="text-2xl font-semibold tabular-nums text-primary">{overallAverage === null ? '—' : `${overallAverage}%`}</p>
           </div>
         </section>
 
-        {error && <p role="alert" className="rounded-md border border-danger/30 bg-danger-light px-4 py-3 text-sm text-danger">{error}</p>}
+        {error && <p role="alert" className="break-words rounded-md border border-danger/30 bg-danger-light px-4 py-3 text-sm text-danger">{error}</p>}
         {loading ? (
           <p className="py-16 text-center text-sm text-text-muted">Memuat nilai...</p>
         ) : results.length === 0 ? (
@@ -135,11 +139,11 @@ export default function StudentDashboard({ user, onLogout }) {
             {results.map((item) => (
               <article key={item.mapel} className="py-4">
                 <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-                  <div>
-                    <h3 className="text-sm font-semibold text-text">{item.mapel}</h3>
+                  <div className="min-w-0">
+                    <h3 className="break-words text-sm font-semibold text-text">{item.mapel}</h3>
                     <p className="mt-1 text-xs text-text-muted">Terakhir dinilai: {item.latest ? item.latest.toLocaleDateString('id-ID') : '—'}</p>
                   </div>
-                  <dl className="grid grid-cols-3 gap-3 sm:min-w-82.5">
+                  <dl className="grid grid-cols-3 gap-2 rounded-lg bg-gray-50 px-3 py-2 sm:min-w-80 sm:gap-3 sm:bg-transparent sm:px-0 sm:py-0">
                     <div className="text-right">
                       <dt className="text-[11px] text-text-muted">PG</dt>
                       <dd className="text-sm tabular-nums text-text">{item.nilaiPG === null ? '—' : `${Math.round(item.nilaiPG)}%`}</dd>
@@ -156,13 +160,13 @@ export default function StudentDashboard({ user, onLogout }) {
                 </div>
 
                 {(item.feedback || item.recommendation) && (
-                  <section className="mt-4 border-l-2 border-accent pl-4" aria-label={`Masukan untuk ${item.mapel}`}>
+                  <section className="mt-4 border-l-2 border-accent pl-3 sm:pl-4" aria-label={`Masukan untuk ${item.mapel}`}>
                     <h4 className="text-xs font-semibold uppercase text-text-muted">Masukan untuk siswa</h4>
-                    {item.feedback && <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-text">{item.feedback}</p>}
+                    {item.feedback && <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-text">{item.feedback}</p>}
                     {item.recommendation && (
                       <div className={item.feedback ? 'mt-3' : 'mt-2'}>
                         <p className="text-xs font-medium text-text-muted">Rekomendasi</p>
-                        <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-text">{item.recommendation}</p>
+                        <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-text">{item.recommendation}</p>
                       </div>
                     )}
                     {item.feedbackDate && <p className="mt-2 text-[11px] text-text-muted">Diperbarui {item.feedbackDate.toLocaleDateString('id-ID')}</p>}
@@ -171,10 +175,10 @@ export default function StudentDashboard({ user, onLogout }) {
 
                 {item.ocr && (
                   <details className="mt-4 border-t border-border pt-3">
-                    <summary className="cursor-pointer text-xs font-medium text-text-muted hover:text-text">
+                    <summary className="min-h-11 cursor-pointer text-xs font-medium text-text-muted hover:text-text">
                       Lihat hasil OCR{item.ocrDate ? ` · ${item.ocrDate.toLocaleDateString('id-ID')}` : ''}
                     </summary>
-                    <pre className="mt-3 max-h-72 overflow-auto whitespace-pre-wrap wrap-break-word rounded-md bg-gray-50 p-3 text-xs leading-relaxed text-text">{item.ocr}</pre>
+                    <pre className="mt-3 max-h-72 max-w-full overflow-auto overscroll-contain whitespace-pre-wrap break-words rounded-md bg-gray-50 p-3 text-xs leading-relaxed text-text">{item.ocr}</pre>
                   </details>
                 )}
               </article>
@@ -183,7 +187,7 @@ export default function StudentDashboard({ user, onLogout }) {
         )}
 
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4 text-xs text-text-muted">
-          <span>{user?.email}</span>
+          <span className="break-all">{user?.email}</span>
           <span>{results.length} mata pelajaran</span>
         </footer>
       </main>
